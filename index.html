@@ -3,15 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Elite Powerlifting Program</title>
+<title>Powerlifting Program</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
 <body class="bg-gray-100 p-6">
 
-<div class="max-w-7xl mx-auto">
-<h1 class="text-3xl font-bold mb-4">Elite Powerlifting Program</h1>
+<div class="max-w-6xl mx-auto">
+<h1 class="text-3xl font-bold mb-4">Autoregulated Powerlifting Program</h1>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
 <input id="squat" type="number" placeholder="Squat 1RM" class="p-2 border rounded">
@@ -21,228 +20,114 @@
 </div>
 
 <div class="flex gap-3 mb-4">
-<select id="rpeBase" class="p-2 border rounded">
-<option value="1">Base RPE 8</option>
-<option value="0.95">Base RPE 7</option>
-<option value="1.05">Base RPE 9</option>
-</select>
-
 <button onclick="generateProgram()" class="bg-blue-600 text-white px-4 py-2 rounded">Generate</button>
+<button onclick="recalculate()" class="bg-yellow-600 text-white px-4 py-2 rounded">Recalculate (after RPE)</button>
 <button onclick="window.print()" class="bg-green-600 text-white px-4 py-2 rounded">Export PDF</button>
 </div>
 
 <div id="program"></div>
-
 </div>
 
 <script>
-const weeks=[0.6,0.65,0.7,0.75];
+const baseWeeks=[0.6,0.65,0.7,0.75];
+let rpeLogs = [[],[],[],[]]; // 4 weeks
+
 const round=w=>Math.round(w/2.5)*2.5;
 
-let fatigueScore=0;
-
-function getMaxes(){return{
+function getMaxes(){
+return {
 squat:+squat.value,
 bench:+bench.value,
 deadlift:+deadlift.value,
 ohp:+ohp.value
-}}
-
-function calc(max,p,rpe){return max?round(max*p*rpe):"-"}
-function topSet(max,p,rpe){return calc(max,p*1.05,rpe)}
-
-function adjustForFatigue(p){
-if(fatigueScore>=3){
-return p*0.9;
-}
-return p;
+};
 }
 
-function logRPE(value){
-value = Number(value);
-if(value>=9) fatigueScore++;
-if(value<=7) fatigueScore=Math.max(0,fatigueScore-1);
-}
+function calc(max,p){return max?round(max*p):"-"}
+function topSet(max,p){return calc(max,p*1.05)}
 
-function rpeInputHTML(){
-return `<input type='number' min='6' max='10' step='0.5'
-placeholder='RPE'
-class='border p-1 mt-2 w-20'
-onchange='logRPE(this.value)'>`;
+function getFatigue(weekIndex){
+let fatigue=0;
+for(let i=0;i<weekIndex;i++){
+rpeLogs[i].forEach(r=>{
+if(r>=9) fatigue++;
+if(r<=7) fatigue--;
+});
+}
+return Math.max(0,fatigue);
 }
 
 function generateProgram(){
-const m=getMaxes();
-const baseRPE=+document.getElementById('rpeBase').value;
-document.getElementById("program").innerHTML='';
-fatigueScore=0;
+rpeLogs = [[],[],[],[]]; // reset logs
+renderProgram();
+}
 
-weeks.forEach((baseP,i)=>{
-let p=adjustForFatigue(baseP);
+function recalculate(){
+renderProgram();
+}
+
+function saveRPE(week, value){
+value = Number(value);
+if(!isNaN(value)){
+rpeLogs[week].push(value);
+}
+}
+
+function renderProgram(){
+const m=getMaxes();
+program.innerHTML="";
+
+baseWeeks.forEach((baseP,i)=>{
+let fatigue = getFatigue(i);
+let p = fatigue >=3 ? baseP*0.9 : baseP;
 
 const week=document.createElement('div');
 week.className='mb-8';
+
 week.innerHTML=`<h2 class='text-xl font-bold mb-3'>
-Week ${i+1} ${fatigueScore>=3?'(DELOAD)': ''}
+Week ${i+1} ${fatigue>=3?'(DELOAD)':''}
 </h2>`;
 
 const grid=document.createElement('div');
 grid.className='grid md:grid-cols-2 gap-4';
 
+function rpeInput(){
+return `<input type='number' min='6' max='10' step='0.5'
+class='border p-1 mt-2 w-20'
+placeholder='RPE'
+onchange='saveRPE(${i}, this.value)'>`;
+}
+
 // Day 1
 let d1=`
-Squat top single @ ${topSet(m.squat,p,baseRPE)}<br>
-Squat 4x5 @ ${calc(m.squat,p,baseRPE)}<br>
-Bench 4x5 @ ${calc(m.bench,p,baseRPE)}<br>
+Squat top single @ ${topSet(m.squat,p)}<br>
+Squat 4x5 @ ${calc(m.squat,p)}<br>
+Bench 4x5 @ ${calc(m.bench,p)}<br>
 Row 3x10<br>
-${rpeInputHTML()}`;
+${rpeInput()}`;
 
 // Day 2
 let d2=`
-Deadlift top single @ ${topSet(m.deadlift,p,baseRPE)}<br>
-Deadlift 3x4 @ ${calc(m.deadlift,p,baseRPE)}<br>
-OHP 4x6 @ ${calc(m.ohp,p,baseRPE)}<br>
+Deadlift top single @ ${topSet(m.deadlift,p)}<br>
+Deadlift 3x4 @ ${calc(m.deadlift,p)}<br>
+OHP 4x6 @ ${calc(m.ohp,p)}<br>
 Hamstring Curl 3x12<br>
-${rpeInputHTML()}`;
+${rpeInput()}`;
 
 // Day 3
 let d3=`
-Bench top single @ ${topSet(m.bench,p,baseRPE)}<br>
-Bench 5x5 @ ${calc(m.bench,p*0.9,baseRPE)}<br>
-Squat 4x6 @ ${calc(m.squat,p*0.85,baseRPE)}<br>
+Bench top single @ ${topSet(m.bench,p)}<br>
+Bench 5x5 @ ${calc(m.bench,p*0.9)}<br>
+Squat 4x6 @ ${calc(m.squat,p*0.85)}<br>
 Triceps 3x12<br>
-${rpeInputHTML()}`;
+${rpeInput()}`;
 
 // Day 4
 let d4=`
-Deadlift 3x3 @ ${calc(m.deadlift,p*0.8,baseRPE)}<br>
-Bench 3x8 @ ${calc(m.bench,p*0.75,baseRPE)}<br>
+Deadlift 3x3 @ ${calc(m.deadlift,p*0.8)}<br>
+Bench 3x8 @ ${calc(m.bench,p*0.75)}<br>
 Back Extension 3x15<br>
-${rpeInputHTML()}`;
-
-[d1,d2,d3,d4].forEach((day,i)=>{
-const card=document.createElement('div');
-card.className='bg-white p-4 rounded shadow';
-card.innerHTML=`<h3 class='font-semibold mb-2'>Day ${i+1}</h3>${day}`;
-grid.appendChild(card);
-});
-
-week.appendChild(grid);
-document.getElementById("program").appendChild(week);
-});
-}
-</script>
-
-</body>
-</html><!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Elite Powerlifting App</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-</head>
-<body class="bg-gray-100 p-6">
-
-<div class="max-w-7xl mx-auto">
-<h1 class="text-3xl font-bold mb-4">Elite Powerlifting Program</h1>
-
-<div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-<input id="squat" type="number" placeholder="Squat 1RM" class="p-2 border rounded">
-<input id="bench" type="number" placeholder="Bench 1RM" class="p-2 border rounded">
-<input id="deadlift" type="number" placeholder="Deadlift 1RM" class="p-2 border rounded">
-<input id="ohp" type="number" placeholder="OHP 1RM" class="p-2 border rounded">
-</div>
-
-<div class="flex gap-3 mb-4">
-<select id="rpeBase" class="p-2 border rounded">
-<option value="1">Base RPE 8</option>
-<option value="0.95">Base RPE 7</option>
-<option value="1.05">Base RPE 9</option>
-</select>
-
-<button onclick="generateProgram()" class="bg-blue-600 text-white px-4 py-2 rounded">Generate</button>
-<button onclick="window.print()" class="bg-green-600 text-white px-4 py-2 rounded">Export PDF</button>
-</div>
-
-<div id="program"></div>
-
-</div>
-
-<script>
-const weeks=[0.6,0.65,0.7,0.75];
-const round=w=>Math.round(w/2.5)*2.5;
-
-let fatigueScore=0;
-
-function getMaxes(){return{
-squat:+squat.value,bench:+bench.value,deadlift:+deadlift.value,ohp:+ohp.value
-}}
-
-function calc(max,p,rpe){return max?round(max*p*rpe):"-"}
-function topSet(max,p,rpe){return calc(max,p*1.05,rpe)}
-
-function adjustForFatigue(p){
-if(fatigueScore>=3){
-return p*0.9; // deload
-}
-return p;
-}
-
-function logRPE(value){
-if(value>=9) fatigueScore++;
-if(value<=7) fatigueScore=Math.max(0,fatigueScore-1);
-}
-
-function rpeInputHTML(day){
-return `<input type='number' min='6' max='10' step='0.5' placeholder='RPE' 
-class='border p-1 mt-2 w-20'
-onchange='logRPE(this.value)'>`;
-}
-
-function generateProgram(){
-const m=getMaxes();
-const baseRPE=+document.getElementById('rpeBase').value;
-program.innerHTML='';
-fatigueScore=0;
-
-weeks.forEach((baseP,i)=>{
-let p=adjustForFatigue(baseP);
-
-const week=document.createElement('div');
-week.className='mb-8';
-week.innerHTML=`<h2 class='text-xl font-bold mb-3'>Week ${i+1} ${fatigueScore>=3?'(DELOAD)': ''}</h2>`;
-
-const grid=document.createElement('div');
-grid.className='grid md:grid-cols-2 gap-4';
-
-const d1=`
-Squat top single @ ${topSet(m.squat,p,baseRPE)}<br>
-Squat 4x5 @ ${calc(m.squat,p,baseRPE)}<br>
-Bench 4x5 @ ${calc(m.bench,p,baseRPE)}<br>
-Row 3x10<br>
-${rpeInputHTML()}`;
-
-const d2=`
-Deadlift top single @ ${topSet(m.deadlift,p,baseRPE)}<br>
-Deadlift 3x4 @ ${calc(m.deadlift,p,baseRPE)}<br>
-OHP 4x6 @ ${calc(m.ohp,p,baseRPE)}<br>
-Hamstring Curl 3x12<br>
-${rpeInputHTML()}`;
-
-const d3=`
-Bench top single @ ${topSet(m.bench,p,baseRPE)}<br>
-Bench 5x5 @ ${calc(m.bench,p*0.9,baseRPE)}<br>
-Squat 4x6 @ ${calc(m.squat,p*0.85,baseRPE)}<br>
-Triceps 3x12<br>
-${rpeInputHTML()}`;
-
-const d4=`
-Deadlift 3x3 @ ${calc(m.deadlift,p*0.8,baseRPE)}<br>
-Bench 3x8 @ ${calc(m.bench,p*0.75,baseRPE)}<br>
-Back Ext 3x15<br>
-${rpeInputHTML()}`;
+${rpeInput()}`;
 
 [d1,d2,d3,d4].forEach((day,i)=>{
 const card=document.createElement('div');
