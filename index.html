@@ -3,14 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Advanced Powerlifting Program</title>
+<title>Elite Powerlifting App</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body class="bg-gray-100 p-6">
 
-<div class="max-w-6xl mx-auto">
-<h1 class="text-3xl font-bold mb-4">Powerlifting Program Builder (Advanced)</h1>
+<div class="max-w-7xl mx-auto">
+<h1 class="text-3xl font-bold mb-4">Elite Powerlifting Program</h1>
 
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
 <input id="squat" type="number" placeholder="Squat 1RM" class="p-2 border rounded">
@@ -20,15 +20,10 @@
 </div>
 
 <div class="flex gap-3 mb-4">
-<select id="rpe" class="p-2 border rounded">
-<option value="1">Normal</option>
-<option value="0.95">RPE 7 (easier)</option>
-<option value="1.05">RPE 9 (harder)</option>
-</select>
-
-<select id="mode" class="p-2 border rounded">
-<option value="normal">Base Block</option>
-<option value="peaking">Peaking Block</option>
+<select id="rpeBase" class="p-2 border rounded">
+<option value="1">Base RPE 8</option>
+<option value="0.95">Base RPE 7</option>
+<option value="1.05">Base RPE 9</option>
 </select>
 
 <button onclick="generateProgram()" class="bg-blue-600 text-white px-4 py-2 rounded">Generate</button>
@@ -37,77 +32,91 @@
 
 <div id="program"></div>
 
-<canvas id="progressChart" class="mt-10"></canvas>
 </div>
 
 <script>
-const baseWeeks = [0.6,0.65,0.7,0.75];
-const peakWeeks = [0.75,0.8,0.85,0.9];
+const weeks=[0.6,0.65,0.7,0.75];
+const round=w=>Math.round(w/2.5)*2.5;
 
-const round = w => Math.round(w/2.5)*2.5;
+let fatigueScore=0;
 
-function getMaxes(){
-return {
- squat:+squat.value,
- bench:+bench.value,
- deadlift:+deadlift.value,
- ohp:+ohp.value
-};}
+function getMaxes(){return{
+squat:+squat.value,bench:+bench.value,deadlift:+deadlift.value,ohp:+ohp.value
+}}
 
 function calc(max,p,rpe){return max?round(max*p*rpe):"-"}
+function topSet(max,p,rpe){return calc(max,p*1.05,rpe)}
+
+function adjustForFatigue(p){
+if(fatigueScore>=3){
+return p*0.9; // deload
+}
+return p;
+}
+
+function logRPE(value){
+if(value>=9) fatigueScore++;
+if(value<=7) fatigueScore=Math.max(0,fatigueScore-1);
+}
+
+function rpeInputHTML(day){
+return `<input type='number' min='6' max='10' step='0.5' placeholder='RPE' 
+class='border p-1 mt-2 w-20'
+onchange='logRPE(this.value)'>`;
+}
 
 function generateProgram(){
-const maxes=getMaxes();
-const rpe=+document.getElementById('rpe').value;
-const mode=document.getElementById('mode').value;
-const weeks=mode==='peaking'?peakWeeks:baseWeeks;
-
+const m=getMaxes();
+const baseRPE=+document.getElementById('rpeBase').value;
 program.innerHTML='';
-let chartData=[];
+fatigueScore=0;
 
-weeks.forEach((p,i)=>{
-const div=document.createElement('div');
-div.className='mb-6';
-div.innerHTML=`<h2 class='text-xl font-bold'>Week ${i+1} (${p*100}%)</h2>`;
+weeks.forEach((baseP,i)=>{
+let p=adjustForFatigue(baseP);
+
+const week=document.createElement('div');
+week.className='mb-8';
+week.innerHTML=`<h2 class='text-xl font-bold mb-3'>Week ${i+1} ${fatigueScore>=3?'(DELOAD)': ''}</h2>`;
 
 const grid=document.createElement('div');
 grid.className='grid md:grid-cols-2 gap-4';
 
-for(let d=1;d<=4;d++){
+const d1=`
+Squat top single @ ${topSet(m.squat,p,baseRPE)}<br>
+Squat 4x5 @ ${calc(m.squat,p,baseRPE)}<br>
+Bench 4x5 @ ${calc(m.bench,p,baseRPE)}<br>
+Row 3x10<br>
+${rpeInputHTML()}`;
+
+const d2=`
+Deadlift top single @ ${topSet(m.deadlift,p,baseRPE)}<br>
+Deadlift 3x4 @ ${calc(m.deadlift,p,baseRPE)}<br>
+OHP 4x6 @ ${calc(m.ohp,p,baseRPE)}<br>
+Hamstring Curl 3x12<br>
+${rpeInputHTML()}`;
+
+const d3=`
+Bench top single @ ${topSet(m.bench,p,baseRPE)}<br>
+Bench 5x5 @ ${calc(m.bench,p*0.9,baseRPE)}<br>
+Squat 4x6 @ ${calc(m.squat,p*0.85,baseRPE)}<br>
+Triceps 3x12<br>
+${rpeInputHTML()}`;
+
+const d4=`
+Deadlift 3x3 @ ${calc(m.deadlift,p*0.8,baseRPE)}<br>
+Bench 3x8 @ ${calc(m.bench,p*0.75,baseRPE)}<br>
+Back Ext 3x15<br>
+${rpeInputHTML()}`;
+
+[d1,d2,d3,d4].forEach((day,i)=>{
 const card=document.createElement('div');
 card.className='bg-white p-4 rounded shadow';
-
-card.innerHTML=`
-<h3 class='font-semibold mb-2'>Day ${d}</h3>
-Squat: 4x5 @ ${calc(maxes.squat,p,rpe)}<br>
-Bench: 4x5 @ ${calc(maxes.bench,p,rpe)}<br>
-Deadlift: 3x3 @ ${calc(maxes.deadlift,p,rpe)}<br>
-OHP: 3x6 @ ${calc(maxes.ohp,p,rpe)}
-`;
-
+card.innerHTML=`<h3 class='font-semibold mb-2'>Day ${i+1}</h3>${day}`;
 grid.appendChild(card);
-}
-
-chartData.push(calc(maxes.squat,p,rpe));
-
-div.appendChild(grid);
-program.appendChild(div);
 });
 
-renderChart(chartData);
-}
-
-let chart;
-function renderChart(data){
-const ctx=document.getElementById('progressChart');
-if(chart) chart.destroy();
-
-chart=new Chart(ctx,{
-type:'line',
-data:{
-labels:['W1','W2','W3','W4'],
-datasets:[{label:'Squat Progression',data:data}]
-}
+week.appendChild(grid);
+program.appendChild(week);
 });
 }
 </script>
